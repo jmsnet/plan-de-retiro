@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Plan de Retiro</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      margin: 40px;
+      background-color: #f9f9f9;
+    }
+    h1 {
+      color: #2c3e50;
+    }
+    label {
+      display: block;
+      margin-top: 15px;
+    }
+    input {
+      padding: 8px;
+      width: 250px;
+      margin-top: 5px;
+    }
+    button {
+      margin-top: 20px;
+      padding: 10px 25px;
+      background-color: #2980b9;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+    table {
+      margin-top: 30px;
+      border-collapse: collapse;
+      width: 100%;
+    }
+    th, td {
+      border: 1px solid #ccc;
+      padding: 8px;
+      text-align: right;
+    }
+    th {
+      background-color: #ecf0f1;
+    }
+    canvas {
+      margin-top: 40px;
+    }
+    #saldoReal {
+      margin-top: 20px;
+      font-weight: bold;
+      color: #16a085;
+    }
+  </style>
+</head>
+<body>
+  <h1>Plan de Retiro</h1>
+
+  <label>Saldo inicial:</label>
+  <input type="number" id="saldoInicial" placeholder="Ej. 9000000">
+
+  <label>Tasa de interés anual (%):</label>
+  <input type="number" id="interesAnual" step="0.01" placeholder="Ej. 9.5">
+
+  <label>Aportación mensual:</label>
+  <input type="number" id="aportacionMensual" placeholder="Ej. 95000">
+
+  <label>Duración del ahorro (años):</label>
+  <input type="number" id="duracionAnios" placeholder="Ej. 9">
+
+  <label>Inflación anual estimada (%):</label>
+  <input type="number" id="inflacionAnual" step="0.01" placeholder="Ej. 4.0">
+
+  <button onclick="calcular()">Calcular</button>
+  <button onclick="exportarExcel()">Exportar a Excel</button>
+
+  <p id="saldoReal"></p>
+
+  <table id="tablaResultados">
+    <thead>
+      <tr>
+        <th>Mes</th>
+        <th>Saldo</th>
+        <th>Interés generado</th>
+        <th>Ahorro acumulado</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <canvas id="grafica" width="900" height="400"></canvas>
+
+  <script>
+    function formato(valor) {
+      return Math.round(valor).toLocaleString('es-MX');
+    }
+
+    function calcular() {
+      const saldoInicial = parseFloat(document.getElementById("saldoInicial").value);
+      const interesAnual = parseFloat(document.getElementById("interesAnual").value) / 100;
+      const aportacionMensual = parseFloat(document.getElementById("aportacionMensual").value);
+      const duracionAnios = parseInt(document.getElementById("duracionAnios").value);
+      const inflacionAnual = parseFloat(document.getElementById("inflacionAnual").value) / 100;
+
+      const tasaMensual = interesAnual / 12;
+      const inflacionMensual = Math.pow(1 + inflacionAnual, 1 / 12) - 1;
+      const meses = duracionAnios * 12;
+      let saldo = saldoInicial;
+      let ahorroAcumulado = saldoInicial;
+      let aportacionActual = aportacionMensual;
+
+      const tablaBody = document.querySelector("#tablaResultados tbody");
+      tablaBody.innerHTML = "";
+
+      const labels = [];
+      const datosSaldo = [];
+      const datosAhorro = [];
+      const datosInteres = [];
+
+      for (let mes = 1; mes <= meses; mes++) {
+        if (mes > 1 && mes % 12 === 1) {
+          aportacionActual *= 1.04; // Incremento anual del 4%
+        }
+
+        const interesGenerado = saldo * tasaMensual;
+        saldo += interesGenerado + aportacionActual;
+        ahorroAcumulado += aportacionActual;
+
+        tablaBody.innerHTML += `
+          <tr>
+            <td>${mes}</td>
+            <td>$${formato(saldo)}</td>
+            <td>$${formato(interesGenerado)}</td>
+            <td>$${formato(ahorroAcumulado)}</td>
+          </tr>
+        `;
+
+        labels.push(`Mes ${mes}`);
+        datosSaldo.push(Math.round(saldo));
+        datosAhorro.push(Math.round(ahorroAcumulado));
+        datosInteres.push(Math.round(saldo - ahorroAcumulado));
+      }
+
+      const saldoFinalReal = saldo / Math.pow(1 + inflacionMensual, meses);
+      document.getElementById("saldoReal").innerText =
+        `Saldo final ajustado por inflación: $${formato(saldoFinalReal)}`;
+
+      const ctx = document.getElementById("grafica").getContext("2d");
+      new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: "Saldo total",
+              data: datosSaldo,
+              borderColor: "#2ecc71",
+              backgroundColor: "rgba(46, 204, 113, 0.2)",
+              fill: false,
+              tension: 0.1
+            },
+            {
+              label: "Ahorro acumulado",
+              data: datosAhorro,
+              borderColor: "#3498db",
+              backgroundColor: "rgba(52, 152, 219, 0.2)",
+              fill: false,
+              tension: 0.1
+            },
+            {
+              label: "Intereses generados",
+              data: datosInteres,
+              borderColor: "#e67e22",
+              backgroundColor: "rgba(230, 126, 34, 0.2)",
+              fill: false,
+              tension: 0.1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            y: {
+              beginAtZero: false,
+              ticks: {
+                callback: function(value) {
+                  return '$' + value.toLocaleString('es-MX');
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function exportarExcel() {
+      const tabla = document.getElementById("tablaResultados");
+      const wb = XLSX.utils.table_to_book(tabla, { sheet: "Plan de Retiro" });
+      XLSX.writeFile(wb, "plan_retiro.xlsx");
+    }
+  </script>
+</body>
+</html>
